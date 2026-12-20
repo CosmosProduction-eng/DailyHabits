@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Daily Habits</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: #1b1b3a;
+    color: #fff;
+    font-family: -apple-system, Roboto, "Segoe UI", Arial, sans-serif;
+    padding: 24px 20px 100px;
+  }
+  h1 { color: #ffd166; font-size: 26px; margin: 10px 0 4px; }
+  .subtitle { color: #aaa; font-size: 14px; margin-bottom: 20px; }
+  .add-row { display: flex; gap: 8px; margin-bottom: 10px; }
+  #newHabit {
+    flex: 1;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: none;
+    font-size: 16px;
+    background: #2a2a55;
+    color: #fff;
+    min-width: 0;
+  }
+  #newHabit::placeholder { color: #8888aa; }
+  #addBtn, #browseBtn {
+    padding: 12px 16px;
+    border-radius: 12px;
+    border: none;
+    font-weight: bold;
+    font-size: 15px;
+    flex-shrink: 0;
+  }
+  #addBtn { background: #ffd166; color: #1b1b3a; }
+  #browseBtn {
+    background: #2a2a55;
+    color: #ffd166;
+    border: 1px solid #ffd166;
+    width: 100%;
+    margin-bottom: 20px;
+    padding: 12px;
+  }
+  .habit-card {
+    background: #2a2a55;
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .habit-check {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 2px solid #ffd166;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    flex-shrink: 0;
+  }
+  .habit-check.done {
+    background: #06d6a0;
+    border-color: #06d6a0;
+    color: #1b1b3a;
+  }
+  .habit-info { flex: 1; min-width: 0; }
+  .habit-name {
+    font-size: 17px;
+    font-weight: bold;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .habit-streak { color: #ffd166; font-size: 13px; margin-top: 2px; }
+  .delete-btn {
+    background: none;
+    border: none;
+    color: #ef476f;
+    font-size: 22px;
+    padding: 4px 8px;
+  }
+  .empty {
+    text-align: center;
+    color: #8888aa;
+    margin-top: 40px;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  /* Browse modal */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    z-index: 10;
+  }
+  .modal-overlay.open { display: block; }
+  .modal-sheet {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    max-height: 85vh;
+    background: #1b1b3a;
+    border-radius: 24px 24px 0 0;
+    padding: 20px 20px 30px;
+    overflow-y: auto;
+  }
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .modal-title { font-size: 20px; font-weight: bold; color: #ffd166; }
+  .modal-close {
+    background: #2a2a55;
+    border: none;
+    color: #fff;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    font-size: 18px;
+  }
+  .category-title {
+    color: #aaa;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin: 18px 0 8px;
+  }
+  .suggest-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #2a2a55;
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+    font-size: 15px;
+  }
+  .suggest-add {
+    background: #ffd166;
+    color: #1b1b3a;
+    border: none;
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-weight: bold;
+    font-size: 14px;
+  }
+  .suggest-added {
+    background: none;
+    color: #06d6a0;
+    font-weight: bold;
+    font-size: 14px;
+  }
+</style>
+</head>
+<body>
+  <h1>Daily Habits</h1>
+  <div class="subtitle" id="dateLabel"></div>
+
+  <div class="add-row">
+    <input id="newHabit" type="text" placeholder="Write your own habit" maxlength="40">
+    <button id="addBtn">Add</button>
+  </div>
+  <button id="browseBtn">📋 Browse habit ideas</button>
+
+  <div id="list"></div>
+  <div class="empty" id="emptyMsg" style="display:none">No habits yet.<br>Add one above, or browse ideas 👆</div>
+
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title">Habit ideas</div>
+        <button class="modal-close" id="modalClose">✕</button>
+      </div>
+      <div id="suggestList"></div>
+    </div>
+  </div>
+
+<script>
+  const STORAGE_KEY = 'habits_v1';
+  const INIT_KEY = 'habits_initialized_v1';
+
+  const SUGGESTIONS = {
+    'Health': ['Drink water', 'Sleep 8 hours', 'Eat vegetables', 'Take vitamins', 'No sugar', 'No smoking'],
+    'Fitness': ['Exercise', 'Walk 10,000 steps', 'Stretch', 'Do yoga'],
+    'Mind': ['Meditate', 'Read 10 minutes', 'Write in journal', 'Write 3 things I\'m grateful for', 'No phone before bed'],
+    'Productivity': ['Plan tomorrow', 'Wake up early', 'Learn something new', 'Tidy my space', 'Check my budget']
+  };
+
+  const STARTER_PACK = ['Drink water', 'Exercise', 'Read 10 minutes', 'Sleep 8 hours', 'Meditate'];
+
+  function todayStr() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function dateMinusDays(dateStr, n) {
+    const d = new Date(dateStr + 'T00:00:00');
+    d.setDate(d.getDate() - n);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function loadHabits() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveHabits(habits) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(habits));
+    } catch (e) {}
+  }
+
+  function computeStreak(completedDates) {
+    const set = new Set(completedDates);
+    const today = todayStr();
+    let streak = 0;
+    let cursor = today;
+    if (!set.has(today)) {
+      cursor = dateMinusDays(today, 1);
+    }
+    while (set.has(cursor)) {
+      streak++;
+      cursor = dateMinusDays(cursor, 1);
+    }
+    return streak;
+  }
+
+  let habits = loadHabits();
+
+  // First-ever launch: pre-fill with a starter pack.
+  if (!localStorage.getItem(INIT_KEY)) {
+    if (habits.length === 0) {
+      STARTER_PACK.forEach((name) => {
+        habits.push(makeHabit(name));
+      });
+      saveHabits(habits);
+    }
+    try { localStorage.setItem(INIT_KEY, '1'); } catch (e) {}
+  }
+
+  function makeHabit(name) {
+    return { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name, completedDates: [] };
+  }
+
+  function hasHabit(name) {
+    return habits.some((h) => h.name.toLowerCase() === name.toLowerCase());
+  }
+
+  function addHabit(name) {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    if (hasHabit(trimmed)) return;
+    habits.push(makeHabit(trimmed));
+    saveHabits(habits);
+    render();
+  }
+
+  function toggleToday(id) {
+    const h = habits.find((x) => x.id === id);
+    if (!h) return;
+    const today = todayStr();
+    const idx = h.completedDates.indexOf(today);
+    if (idx >= 0) {
+      h.completedDates.splice(idx, 1);
+    } else {
+      h.completedDates.push(today);
+    }
+    saveHabits(habits);
+    render();
+  }
+
+  function deleteHabit(id) {
+    habits = habits.filter((x) => x.id !== id);
+    saveHabits(habits);
+    render();
+    renderSuggestions();
+  }
+
+  function render() {
+    const list = document.getElementById('list');
+    const empty = document.getElementById('emptyMsg');
+    list.innerHTML = '';
+    if (habits.length === 0) {
+      empty.style.display = 'block';
+      return;
+    }
+    empty.style.display = 'none';
+    const today = todayStr();
+    habits.forEach((h) => {
+      const done = h.completedDates.includes(today);
+      const streak = computeStreak(h.completedDates);
+
+      const card = document.createElement('div');
+      card.className = 'habit-card';
+
+      const check = document.createElement('div');
+      check.className = 'habit-check' + (done ? ' done' : '');
+      check.textContent = done ? '✓' : '';
+      check.onclick = () => toggleToday(h.id);
+
+      const info = document.createElement('div');
+      info.className = 'habit-info';
+      const nameEl = document.createElement('div');
+      nameEl.className = 'habit-name';
+      nameEl.textContent = h.name;
+      const streakEl = document.createElement('div');
+      streakEl.className = 'habit-streak';
+      streakEl.textContent = streak > 0 ? ('🔥 ' + streak + ' day' + (streak > 1 ? 's' : '') + ' streak') : 'Start today!';
+      info.appendChild(nameEl);
+      info.appendChild(streakEl);
+
+      const del = document.createElement('button');
+      del.className = 'delete-btn';
+      del.textContent = '✕';
+      del.onclick = () => deleteHabit(h.id);
+
+      card.appendChild(check);
+      card.appendChild(info);
+      card.appendChild(del);
+      list.appendChild(card);
+    });
+  }
+
+  function renderSuggestions() {
+    const container = document.getElementById('suggestList');
+    container.innerHTML = '';
+    Object.keys(SUGGESTIONS).forEach((cat) => {
+      const catTitle = document.createElement('div');
+      catTitle.className = 'category-title';
+      catTitle.textContent = cat;
+      container.appendChild(catTitle);
+
+      SUGGESTIONS[cat].forEach((name) => {
+        const row = document.createElement('div');
+        row.className = 'suggest-item';
+        const label = document.createElement('div');
+        label.textContent = name;
+        row.appendChild(label);
+
+        if (hasHabit(name)) {
+          const added = document.createElement('div');
+          added.className = 'suggest-added';
+          added.textContent = '✓ Added';
+          row.appendChild(added);
+        } else {
+          const btn = document.createElement('button');
+          btn.className = 'suggest-add';
+          btn.textContent = '+ Add';
+          btn.onclick = () => { addHabit(name); renderSuggestions(); };
+          row.appendChild(btn);
+        }
+        container.appendChild(row);
+      });
+    });
+  }
+
+  document.getElementById('addBtn').onclick = () => {
+    const input = document.getElementById('newHabit');
+    addHabit(input.value);
+    input.value = '';
+  };
+  document.getElementById('newHabit').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      document.getElementById('addBtn').click();
+    }
+  });
+
+  document.getElementById('browseBtn').onclick = () => {
+    renderSuggestions();
+    document.getElementById('modalOverlay').classList.add('open');
+  };
+  document.getElementById('modalClose').onclick = () => {
+    document.getElementById('modalOverlay').classList.remove('open');
+  };
+  document.getElementById('modalOverlay').addEventListener('click', (e) => {
+    if (e.target.id === 'modalOverlay') {
+      document.getElementById('modalOverlay').classList.remove('open');
+    }
+  });
+
+  document.getElementById('dateLabel').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+
+  render();
+</script>
+</body>
+</html>
